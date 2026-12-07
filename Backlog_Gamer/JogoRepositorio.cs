@@ -23,16 +23,52 @@ namespace Backlog_Gamer
             }
             catch (JsonException)
             {
-                MessageBox.Show("O arquivo de jogos está corrompido.");
+                // Guarda o arquivo ruim antes que o próximo
+                // Salvar o sobrescreva.
+                GuardarCopiaDoArquivoCorrompido();
+                MessageBox.Show("O arquivo de jogos está corrompido. Uma cópia dele foi guardada na pasta BacklogGamer.");
                 return new List<Jogo>();
             }
         }
 
-        public void Salvar(List<Jogo> lista)
+        /// <summary>Devolve true se salvou; false se deu erro
+        /// (o aviso já foi mostrado).</summary>
+        public bool Salvar(List<Jogo> lista)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(caminho));
-            File.WriteAllText(caminho, JsonConvert.SerializeObject(
-                lista, Formatting.Indented, new StringEnumConverter()));
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(caminho));
+                string json = JsonConvert.SerializeObject(
+                    lista, Formatting.Indented, new StringEnumConverter());
+
+                //  escreve num arquivo temporário:
+                //  se algo falhar aqui, o original fica intacto
+                string temporario = caminho + ".tmp";
+                File.WriteAllText(temporario, json);
+
+                //  troca o original pelo novo e guarda o anterior como jogos.json.bak
+                if (File.Exists(caminho))
+                    File.Replace(temporario, caminho, caminho + ".bak");
+                else
+                    File.Move(temporario, caminho);
+
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                MessageBox.Show("Não foi possível salvar os jogos:\n" + ex.Message);
+                return false;
+            }
+        }
+
+        private void GuardarCopiaDoArquivoCorrompido()
+        {
+            try
+            {
+                string copia = caminho + ".corrompido-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                File.Copy(caminho, copia, true);
+            }
+            catch (IOException) { }
         }
     }
 }

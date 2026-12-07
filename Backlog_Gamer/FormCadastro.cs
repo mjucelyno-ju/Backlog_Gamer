@@ -1,30 +1,40 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Backlog_Gamer
 {
     public partial class FormCadastro : Form
     {
-        private JogoRepositorio repo = new JogoRepositorio();
+        private readonly JogoRepositorio repo = new JogoRepositorio();
 
         public FormCadastro()
         {
             InitializeComponent();
+
+            // Ao sair do campo Código, busca o jogo e preenche a tela.
             nudCodigo.Leave += nudCodigo_Leave;
 
+            // Liga os botões aos métodos. 
+            btnSalvar.Click -= btnSalvar_Click;
+            btnSalvar.Click += btnSalvar_Click;
+            btnExcluir.Click -= btnExcluir_Click;
+            btnExcluir.Click += btnExcluir_Click;
+            btnNovo.Click -= btnNovo_Click;
+            btnNovo.Click += btnNovo_Click;
+
+            // Limites dos campos.
+            txtTitulo.MaxLength = Jogo.TituloMaximo;
+            nudNota.Maximum = 10;
+            nudHoras.Maximum = 9999;               
+            dtpAquisicao.MaxDate = DateTime.Today; // não aceita data futura
+
             pnlCampos.BackColor = Color.FromArgb(180, 8, 12, 32); // 180 = opacidade
-            this.DoubleBuffered = true; // evita piscar
+            this.DoubleBuffered = true;                           // evita piscar
 
             EstilizarBotao(btnSalvar, Color.FromArgb(70, 130, 90));   // verde
-            EstilizarBotao(btnExcluir, Color.FromArgb(190, 60, 60));   // vermelho
-            EstilizarBotao(btnNovo, Color.FromArgb(90, 100, 150));  // azul-acinzentado
+            EstilizarBotao(btnExcluir, Color.FromArgb(190, 60, 60));  // vermelho
+            EstilizarBotao(btnNovo, Color.FromArgb(90, 100, 150));    // azul-acinzentado
         }
 
         private void FormCadastro_Load(object sender, EventArgs e)
@@ -43,24 +53,38 @@ namespace Backlog_Gamer
             btn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         }
 
-        // Ao sair do campo Código, busca o jogo e preenche a tela
+        // Ao sair do campo Código, busca o jogo e preenche a tela.
         private void nudCodigo_Leave(object sender, EventArgs e)
         {
             int codigo = (int)nudCodigo.Value;
             Jogo jogo = repo.Carregar().Find(j => j.Codigo == codigo);
-            if (jogo == null) return;
+
+            if (jogo == null)
+            {
+                // Código novo: zera os campos para não sobrar dado do jogo anterior.
+                txtTitulo.Clear();
+                chkZerado.Checked = false;
+                nudNota.Value = 0;
+                nudHoras.Value = 0;
+                return;
+            }
 
             txtTitulo.Text = jogo.Titulo;
             cboPlataforma.SelectedItem = jogo.Plataforma;
             cboGenero.SelectedItem = jogo.Genero;
-            nudNota.Value = jogo.Nota;
             chkZerado.Checked = jogo.Zerado;
-            dtpAquisicao.Value = jogo.DataAquisicao;
-            nudHoras.Value = jogo.HorasJogadas;
+
+            // Esses campos lançam erro se o valor passar do limite deles.
+            nudNota.Value = Math.Min(jogo.Nota, nudNota.Maximum);
+            nudHoras.Value = Math.Min(jogo.HorasJogadas, nudHoras.Maximum);
+            dtpAquisicao.Value = jogo.DataAquisicao > dtpAquisicao.MaxDate
+                ? dtpAquisicao.MaxDate
+                : jogo.DataAquisicao;
         }
 
         private void btnSalvar_Click(object sender, EventArgs e)
         {
+            
             if (nudCodigo.Value <= 0)
             {
                 MessageBox.Show("Informe um código maior que 0.");
@@ -74,31 +98,38 @@ namespace Backlog_Gamer
                 return;
             }
 
+            // O repositório grava a lista inteira: carrega, altera e salva de volta.
             var lista = repo.Carregar();
             int codigo = (int)nudCodigo.Value;
             Jogo jogo = lista.Find(j => j.Codigo == codigo);
 
-            //  novo: adiciona
-
-            if (jogo == null)           
-               
+            //cria o jogo e adiciona na lista.
+            if (jogo == null)
             {
-                jogo = new Jogo();
-                jogo.Codigo = codigo;
+                jogo = new Jogo { Codigo = codigo };
                 lista.Add(jogo);
             }
 
-            // atualiza o mesmo objeto ja existente na lista.
-
+            // Copia os campos da tela para o objeto (se já existia, atualiza o da lista).
             jogo.Titulo = txtTitulo.Text.Trim();
             jogo.Plataforma = (Plataforma)cboPlataforma.SelectedItem;
             jogo.Genero = (Genero)cboGenero.SelectedItem;
             jogo.Nota = nudNota.Value;
             jogo.Zerado = chkZerado.Checked;
-            jogo.DataAquisicao = dtpAquisicao.Value;
+            jogo.DataAquisicao = dtpAquisicao.Value.Date;
             jogo.HorasJogadas = (int)nudHoras.Value;
 
-            repo.Salvar(lista);
+            // As regras ficam na classe Jogo.
+            string erro = jogo.Validar();
+            if (erro != null)
+            {
+                MessageBox.Show(erro, "Dados inválidos", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (!repo.Salvar(lista))
+                return;
+
             MessageBox.Show("Jogo salvo com sucesso!");
             Limpar();
         }
@@ -124,8 +155,8 @@ namespace Backlog_Gamer
             if (resposta == DialogResult.Yes)
             {
                 lista.Remove(jogo);
-                repo.Salvar(lista);
-                Limpar();
+                if (repo.Salvar(lista))
+                    Limpar();
             }
         }
 
