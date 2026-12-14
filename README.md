@@ -5,6 +5,7 @@ Aplicativo desktop para catalogar uma coleção de jogos e acompanhar quais já 
 ## Autores
 
 Jucelyno Marlon Batista da Silva.
+
 Jose Ikaro Santos Fernandes.
 
 ## Sobre o projeto
